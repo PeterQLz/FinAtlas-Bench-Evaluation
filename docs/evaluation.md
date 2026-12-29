@@ -6,7 +6,7 @@
 
 ```mermaid
 flowchart TD
-    A["输入 Text 与 Timestamp"] --> B["被测模型生成锚点列表"]
+    A["输入 Text 与 Timestamp"] --> B["被测模型 API 生成锚点列表"]
     B --> C["预测答案"]
     D["Macro_Event 参考锚点"] --> E["Qwen3.5-4B 语义匹配"]
     C --> E
@@ -22,6 +22,8 @@ flowchart TD
 ## 第一步，识别宏观背景
 
 向每个被测模型提供相同文本、时间戳和 [任务提示词](../prompts/macro-extraction.md)。模型以简短文字列出相关背景，没有符合条件的内容时返回空列表。参考答案不提供给被测模型。
+
+inference.py 通过 OpenAI 兼容接口调用被测模型，服务地址、模型名及 API Key 均可配置。默认示例为 MiniMax-M3.1-Flash。只评价最终答案，不把思考内容交给裁判。不同模型的生成参数、服务返回的模型标识及 token 用量随结果保存；API 模型的服务端版本可能更新，报告成绩时应注明运行时间和配置。具体命令见 [运行说明](../README.md#运行方式)。
 
 ## 第二步，比较预测与参考
 

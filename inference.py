@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Generate macro anchors with a local Hugging Face model.
+"""Generate macro anchors using an OpenAI-compatible API.
 
 Shared data, checkpoint, prompt and generation helpers are also imported by
-evalutaion.py. Heavy dependencies are imported only when needed.
+evalutaion.py for its local Qwen3.5-4B judge.
 """
 from __future__ import annotations
 
@@ -17,12 +17,15 @@ import re
 import sys
 import time
 import urllib.request
+from urllib.parse import urlsplit, urlunsplit
 
 ROOT = Path(__file__).resolve().parent
 DATA_COMMIT = "bc00a1d0ba7ee2c9526a0edd576ce887162f6958"
 DATA_SHA256 = "6e7781a8098c9e1a6e670cb9f917753d391ada73131e2369a678b8f19f998928"
 DATA_URL = f"https://raw.githubusercontent.com/PeterQLz/FinAtlas/{DATA_COMMIT}/FinAtlas_Bench.parquet"
 DEFAULT_MODEL = "Qwen/Qwen3.5-4B"
+DEFAULT_API_MODEL = "MiniMax-M3.1-Flash"
+DEFAULT_API_URL = "https://api.minimax.io/v1"
 PROTOCOL = "macro-original-reference-v0.1"
 
 
@@ -212,7 +215,7 @@ def start_run(directory: Path, config: dict, resume: bool) -> dict:
 
 def package_versions() -> dict:
     result = {}
-    for name in ("torch", "transformers", "accelerate", "huggingface-hub", "pyarrow"):
+    for name in ("torch", "transformers", "accelerate", "huggingface-hub", "pyarrow", "openai"):
         try:
             result[name] = importlib.metadata.version(name)
         except importlib.metadata.PackageNotFoundError:
@@ -397,17 +400,159 @@ class LocalGenerator:
                 "seconds": round(time.perf_counter() - started, 4), "runtime": self.runtime}
 
 
+def normalize_api_url(value: str) -> str:
+    parts = urlsplit(value.strip())
+    if parts.scheme not in {"http", "https"} or not parts.netloc:
+        raise ValueError("--base-url must be an absolute HTTP(S) API base URL")
+    if parts.username or parts.password or parts.query or parts.fragment:
+        raise ValueError("--base-url must not contain credentials, a query, or a fragment")
+    path = parts.path.rstrip("/")
+    if path.endswith("/chat/completions"):
+        path = path[:-len("/chat/completions")]
+    if not path:
+        path = "/v1"
+    return urlunsplit((parts.scheme, parts.netloc, path, "", ""))
+
+
+def api_settings(args) -> dict:
+    base_url = normalize_api_url(args.base_url)
+    if not args.model.strip():
+        raise ValueError("--model must be a nonempty API model identifier")
+    host = urlsplit(base_url).hostname or ""
+    profile = args.api_profile
+    if profile == "auto":
+        profile = "minimax" if host in {"api.minimax.io", "api-us.minimax.io", "api.minimaxi.com"} else "openai"
+    if args.max_completion_tokens < 1 or args.api_retries < 0 or not math.isfinite(args.timeout) or args.timeout <= 0:
+        raise ValueError("API output limit and timeout must be positive; retries must be nonnegative")
+    if args.max_input_chars < 0:
+        raise ValueError("--max-input-chars must be nonnegative")
+    if args.temperature is not None and (
+            not math.isfinite(args.temperature) or not 0 <= args.temperature <= 2):
+        raise ValueError("--temperature must be between 0 and 2")
+    if args.top_p is not None and (not math.isfinite(args.top_p) or not 0 < args.top_p <= 1):
+        raise ValueError("--top-p must be in (0,1]")
+    effort = args.reasoning_effort
+    if profile == "minimax":
+        if args.temperature not in (None, 1.0):
+            raise ValueError("MiniMax models use temperature=1. Omit --temperature or set it to 1.")
+        if args.top_p not in (None, 0.95):
+            raise ValueError("MiniMax models use top_p=0.95. Omit --top-p or set it to 0.95.")
+        if effort == "none":
+            raise ValueError("MiniMax-M3.1-Flash does not support reasoning_effort=none.")
+        effort = effort or "low"
+    return {"backend": "openai-compatible-api", "base_url": base_url, "api_profile": profile,
+            "model": args.model, "max_completion_tokens": args.max_completion_tokens,
+            "token_limit_field": args.token_limit_field,
+            "temperature": args.temperature, "top_p": args.top_p,
+            "reasoning_effort": effort, "timeout": args.timeout, "api_retries": args.api_retries,
+            "max_input_chars": args.max_input_chars}
+
+
+def resolve_api_key(args) -> str:
+    if args.api_key is not None:
+        key = args.api_key.strip()
+    elif args.api_key_file is not None:
+        key = args.api_key_file.expanduser().read_text(encoding="utf-8-sig").strip()
+    else:
+        key = os.environ.get(args.api_key_env, "").strip()
+    if not key or "\n" in key or "\r" in key:
+        raise ValueError("Provide one API key with --api-key, --api-key-file, or the environment "
+                         f"variable selected by --api-key-env (default MINIMAX_API_KEY).")
+    return key
+
+
+class ApiGenerator:
+    """OpenAI-compatible Chat Completions. Does not load local model weights."""
+
+    def __init__(self, args, settings: dict):
+        from openai import OpenAI
+        self.settings = settings
+        self._api_key = resolve_api_key(args)
+        # Retries are implemented here so the number of requests is explicit.
+        self.client = OpenAI(base_url=settings["base_url"], api_key=self._api_key,
+                             timeout=settings["timeout"], max_retries=0)
+
+    def generate(self, system: str, user: str, sample_seed=None) -> dict:
+        from openai import APIConnectionError, APIStatusError, APITimeoutError
+        settings = self.settings
+        if settings["max_input_chars"] and len(system) + len(user) > settings["max_input_chars"]:
+            raise ValueError("Input exceeds --max-input-chars. No text was truncated.")
+        payload = {"model": settings["model"], "stream": False,
+                   "messages": [{"role": "system", "content": system},
+                                {"role": "user", "content": user}],
+                   settings["token_limit_field"]: settings["max_completion_tokens"]}
+        for name in ("temperature", "top_p", "reasoning_effort"):
+            if settings[name] is not None:
+                payload[name] = settings[name]
+        started = time.perf_counter()
+        for attempt in range(settings["api_retries"] + 1):
+            try:
+                response = self.client.chat.completions.create(**payload)
+                break
+            except (APIConnectionError, APIStatusError, APITimeoutError) as exc:
+                status = getattr(exc, "status_code", None)
+                transient = isinstance(exc, APIConnectionError) or status in {408, 409, 429} or (
+                    status is not None and status >= 500)
+                if not transient or attempt == settings["api_retries"]:
+                    detail = str(exc).replace(self._api_key, "[REDACTED]")[:400]
+                    raise RuntimeError(f"API request failed ({type(exc).__name__}, HTTP {status}): {detail}") from None
+                print(f"Temporary API error (HTTP {status}); retry {attempt+1}/{settings['api_retries']}",
+                      file=sys.stderr, flush=True)
+                time.sleep(min(2 ** attempt, 15))
+        extra = getattr(response, "model_extra", None) or {}
+        provider_status = extra.get("base_resp")
+        if isinstance(provider_status, dict) and provider_status.get("status_code", 0) != 0:
+            message = str(provider_status.get("status_msg", "")).replace(self._api_key, "[REDACTED]")[:300]
+            raise RuntimeError(f"Provider error {provider_status['status_code']}: {message}")
+        if not response.choices:
+            raise RuntimeError("API response contains no choices. No prediction was saved.")
+        choice = response.choices[0]
+        answer = choice.message.content or ""
+        if not isinstance(answer, str):
+            raise RuntimeError("Expected a text message.content in the API response")
+        # Do not read or save reasoning_content. Only the final answer is evaluated.
+        usage = response.usage.model_dump(mode="json") if response.usage is not None else {}
+        return {"answer": answer.strip(), "input_tokens": usage.get("prompt_tokens"),
+                "generated_tokens": usage.get("completion_tokens"),
+                "at_generation_limit": choice.finish_reason == "length",
+                "finish_reason": choice.finish_reason, "usage": usage,
+                "response_model": response.model, "response_id": response.id,
+                "received_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "api_attempts": attempt + 1, "seconds": round(time.perf_counter() - started, 4),
+                "runtime": {"backend": "api", "base_url": settings["base_url"]}}
+
+
 def inference_main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.ArgumentDefaultsHelpFormatter)
-    add_model_args(parser)
+    parser.add_argument("--base-url", "--api-base-url", default=DEFAULT_API_URL,
+                        help="OpenAI-compatible API base URL, e.g. https://api.minimax.io or its /v1 URL")
+    parser.add_argument("--model", default=DEFAULT_API_MODEL, help="API model identifier")
+    credentials = parser.add_mutually_exclusive_group()
+    credentials.add_argument("--api-key", help="API key; environment variable or key file is also supported")
+    credentials.add_argument("--api-key-file", type=Path, help="UTF-8 file containing the API key")
+    credentials.add_argument("--api-key-env", default="MINIMAX_API_KEY", help="Environment variable containing the API key")
+    parser.add_argument("--api-profile", choices=["auto", "minimax", "openai"], default="auto",
+                        help="Provider parameter defaults; auto identifies official MiniMax hosts")
+    parser.add_argument("--max-completion-tokens", "--max-new-tokens", type=int, default=4096,
+                        help="Total API completion budget, including reasoning tokens")
+    parser.add_argument("--token-limit-field", choices=["max_completion_tokens", "max_tokens"],
+                        default="max_completion_tokens", help="Use max_tokens for older compatible APIs")
+    parser.add_argument("--reasoning-effort", choices=["none", "low", "medium", "high", "xhigh", "max"],
+                        help="MiniMax defaults to low in this script; omitted for generic APIs")
+    parser.add_argument("--temperature", type=float, help="Omit to use provider defaults")
+    parser.add_argument("--top-p", type=float, help="Omit to use provider defaults")
+    parser.add_argument("--timeout", type=float, default=180, help="API request timeout in seconds")
+    parser.add_argument("--api-retries", type=int, default=2, help="Retries for transient HTTP/connection errors")
+    parser.add_argument("--max-input-chars", type=int, default=0, help="Optional character limit; 0 disables it")
+    parser.add_argument("--offline", action="store_true", help="Use a cached/local dataset; generation still needs the API")
     parser.add_argument("--data", help="Local FinAtlas_Bench.parquet; otherwise download the pinned public file")
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--limit", type=int, help="Evaluate the first N rows for a smoke test")
     parser.add_argument("--resume", action="store_true")
-    parser.add_argument("--prepare-only", action="store_true", help="Check data and prompt without downloading model weights")
+    parser.add_argument("--prepare-only", action="store_true", help="Check data and prompt without sending an API request")
     parser.add_argument("--prompt-file", type=Path, default=ROOT / "prompts/macro-extraction.md")
     args = parser.parse_args(argv)
-    validate_model_args(args)
+    settings = api_settings(args)
     data = get_data(args.data, args.offline)
     all_rows, data_hash = load_rows(data)
     if args.limit is not None and args.limit < 1:
@@ -419,13 +564,13 @@ def inference_main(argv=None):
     if args.prepare_only:
         print(json.dumps({"dataset_rows": len(all_rows), "selected_rows": len(rows),
                           "dataset_sha256": data_hash, "prompt_valid": True,
+                          "backend": "api", "base_url": settings["base_url"], "api_called": False,
                           "model_loaded": False, "gpu_tested": False}, indent=2))
         return
-    spec = resolve_model(args)
     config = {"stage": "inference", "protocol": PROTOCOL, "data_sha256": data_hash,
               "selected_rows": [r["row"] for r in rows], "dataset_rows": len(all_rows),
               "prompt": {"system": system, "user": user_template},
-              "model": model_settings(args), "model_files": spec, "versions": package_versions()}
+              "backend": "api", "model": settings, "model_files": None, "versions": package_versions()}
     run = start_run(args.output_dir, config, args.resume)
     cache_path = args.output_dir / "predictions.jsonl"
     cached = load_jsonl(cache_path, repair_tail=args.resume)
@@ -440,9 +585,9 @@ def inference_main(argv=None):
         if row["id"] in cached:
             continue
         if generator is None:
-            generator = LocalGenerator(args, spec)
+            generator = ApiGenerator(args, settings)
         user = render(user_template, text=row["text"], timestamp=row["timestamp"])
-        response = generator.generate(system, user, args.seed + row["row"])
+        response = generator.generate(system, user)
         try:
             events, error = parse_events(response["answer"]), None
         except ValueError as exc:
@@ -457,6 +602,10 @@ def inference_main(argv=None):
                "scope": "full" if len(rows) == len(all_rows) else "subset",
                "format_failures": sum(r["format_error"] is not None for r in cached.values()),
                "generation_limit_count": sum(r["at_generation_limit"] for r in cached.values()),
+               "api_attempts": sum(r.get("api_attempts", 0) for r in cached.values()),
+               "known_input_tokens": sum(r.get("input_tokens") or 0 for r in cached.values()),
+               "known_completion_tokens": sum(r.get("generated_tokens") or 0 for r in cached.values()),
+               "records_without_usage": sum(r.get("input_tokens") is None for r in cached.values()),
                "run_signature": run["signature"]}
     atomic_json(args.output_dir / "summary.json", summary)
     print(json.dumps(summary, indent=2))
