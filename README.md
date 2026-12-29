@@ -1,4 +1,4 @@
-# FinAtlas-Bench Evaluation
+# FinAtlas-Bench Macro Event Anchor Extraction Task
 
 FinAtlas-Bench 为金融文本提供宏观背景、风险暴露、因果关系、实体关系和措辞差异五个维度的标注。除用于分类的离散标签外，数据集还包含宏观事件锚点、风险来源及因果路径等文本描述。这些描述支持对模型的金融语义理解与抽取能力进行更细致的评测。
 

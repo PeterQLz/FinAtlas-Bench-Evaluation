@@ -1,4 +1,4 @@
-# 宏观背景识别
+# FinAtlas-Bench Macro Event Anchor Extraction Task
 
 ## 任务背景
 
