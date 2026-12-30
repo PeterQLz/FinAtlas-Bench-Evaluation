@@ -14,11 +14,16 @@ FinAtlas-Bench 为金融文本提供宏观背景、风险暴露、因果关系�
 
 任务使用 [FinAtlas](https://github.com/PeterQLz/FinAtlas) 仓库中的 FinAtlas_Bench.parquet。
 
-| 字段 | 用途 |
-| --- | --- |
-| Text | 提供给被测模型的金融文本 |
-| Timestamp | 提供给被测模型的时间背景 |
-| Macro_Event 中的 anchor | 作为评分时的参考答案 |
+<table align="center">
+  <thead>
+    <tr><th align="center">字段</th><th align="center">用途</th></tr>
+  </thead>
+  <tbody>
+    <tr><td align="center">Text</td><td align="center">提供给被测模型的金融文本</td></tr>
+    <tr><td align="center">Timestamp</td><td align="center">提供给被测模型的时间背景</td></tr>
+    <tr><td align="center">Macro_Event 中的 anchor</td><td align="center">作为评分时的参考答案</td></tr>
+  </tbody>
+</table>
 
 当 Macro_Event 的项目直接以字符串保存时，该字符串即为参考锚点。参考答案只用于评分。confidence 不参与评测，所有锚点等权。
 
@@ -46,32 +51,47 @@ flowchart TD
 
 **正例：同义表达可以匹配。**
 
-| 内容 | 示例 |
-| --- | --- |
-| 文本讨论的背景 | 中国下调基准贷款利率，疫情影响经济 |
-| 参考答案 | China cuts benchmark lending rate<br>Coronavirus epidemic impacts economy |
-| 模型答案 | China lowers its benchmark lending rate<br>Coronavirus outbreak |
-| 匹配结果 | 两个锚点均可匹配，模型使用了不同表达 |
+<table align="center">
+  <thead>
+    <tr><th align="center">内容</th><th align="center">示例</th></tr>
+  </thead>
+  <tbody>
+    <tr><td align="center">文本讨论的背景</td><td align="center">中国下调基准贷款利率，疫情影响经济</td></tr>
+    <tr><td align="center">参考答案</td><td align="center">China cuts benchmark lending rate; Coronavirus epidemic impacts economy</td></tr>
+    <tr><td align="center">模型答案</td><td align="center">China lowers its benchmark lending rate; Coronavirus outbreak</td></tr>
+    <tr><td align="center">匹配结果</td><td align="center">两个锚点均可匹配，模型使用了不同表达</td></tr>
+  </tbody>
+</table>
 
 **反例：事件方向错误，不能匹配。**
 
 对于上面同一篇文本，如果模型将降息识别为加息：
 
-| 内容 | 示例 |
-| --- | --- |
-| 参考答案 | China cuts benchmark lending rate<br>Coronavirus epidemic impacts economy |
-| 模型答案 | China raises its benchmark lending rate<br>Coronavirus outbreak |
-| 匹配结果 | 疫情锚点可以匹配；加息与降息方向相反，无法匹配 |
+<table align="center">
+  <thead>
+    <tr><th align="center">内容</th><th align="center">示例</th></tr>
+  </thead>
+  <tbody>
+    <tr><td align="center">参考答案</td><td align="center">China cuts benchmark lending rate; Coronavirus epidemic impacts economy</td></tr>
+    <tr><td align="center">模型答案</td><td align="center">China raises its benchmark lending rate; Coronavirus outbreak</td></tr>
+    <tr><td align="center">匹配结果</td><td align="center">疫情锚点可以匹配；加息与降息方向相反，无法匹配</td></tr>
+  </tbody>
+</table>
 
 此时 TP=1、FP=1、FN=1，Precision、Recall 和 F1 均为 50%。该例说明，措辞可以不同，但事件的核心含义和变化方向必须一致。
 
 ## 如何理解成绩
 
-| 指标 | 回答的问题 |
-| --- | --- |
-| Precision | 模型输出的锚点中，有多少与参考答案匹配？ |
-| Recall | 参考答案中的锚点，有多少被模型识别？ |
-| F1 | 模型在识别准确性与完整性之间取得怎样的综合表现？ |
+<table align="center">
+  <thead>
+    <tr><th align="center">指标</th><th align="center">回答的问题</th></tr>
+  </thead>
+  <tbody>
+    <tr><td align="center">Precision</td><td align="center">模型输出的锚点中，有多少与参考答案匹配？</td></tr>
+    <tr><td align="center">Recall</td><td align="center">参考答案中的锚点，有多少被模型识别？</td></tr>
+    <tr><td align="center">F1</td><td align="center">模型在识别准确性与完整性之间取得怎样的综合表现？</td></tr>
+  </tbody>
+</table>
 
 评分衡量模型输出与现有参考标注的语义一致性。参考中的遗漏、重叠或复合描述可能影响结果。裁判模型的匹配可靠性也需要通过独立人工判断验证。
 
@@ -86,12 +106,19 @@ flowchart TD
 - **评价指标：** 不加权的事件级 Micro Precision、Recall 和 F1，以百分数展示，保留两位小数。
 
 
-| 模型 | Precision (%) | Recall (%) | F1 (%) |
-| --- | ---: | ---: | ---: |
-| MiniMax-M3.1-Flash | 28.02 | 76.57 | 41.03 |
-| DeepSeek V4.1 Flash（1214） | 29.26 | 78.21 | 42.59 |
+<table align="center">
+  <thead>
+    <tr><th align="center">模型</th><th align="center">Precision (%)</th><th align="center">Recall (%)</th><th align="center">F1 (%)</th></tr>
+  </thead>
+  <tbody>
+    <tr><td align="center">MiniMax-M3.1-Flash</td><td align="center">28.02</td><td align="center">76.57</td><td align="center">41.03</td></tr>
+    <tr><td align="center">DeepSeek V4.1 Flash（1214）</td><td align="center">29.26</td><td align="center">78.21</td><td align="center">42.59</td></tr>
+  </tbody>
+</table>
 
-<img src="results/macro_event_prf.png" alt="Macro event anchor extraction: Precision, Recall and F1" width="600">
+<p align="center">
+  <img src="results/macro_event_prf.png" alt="Macro event anchor extraction: Precision, Recall and F1" width="600">
+</p>
 
 ## 脚本与使用
 
