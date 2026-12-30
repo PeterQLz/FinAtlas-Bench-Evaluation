@@ -65,145 +65,61 @@ flowchart TD
 
 ## 初步评测结果
 
-本轮在 **MiniMax-M3.1-Flash** 和 **DeepSeek-Flash** 两个模型上测试宏观事件锚点抽取任务。两者均通过 MiniMax 的 OpenAI 兼容接口（https://api.minimax.io/v1）调用，使用同一版本 FinAtlas-Bench 的全部 2,000 条文本、相同任务提示词和输入字段。
+本轮在 **MiniMax-M3.1-Flash** 和 **DeepSeek V4.1 Flash（1214）** 两个模型上测试宏观事件锚点抽取任务。两者均通过 MiniMax API 调用，其中 DeepSeek 的接口模型标识为 `DeepSeek-Flash`，使用同一版本 FinAtlas-Bench 的 2,000 条文本和相同任务提示词。
 
 测试参数如下：
 
-- **被测模型推理：** reasoning_effort=low；max_completion_tokens=4096，预算包括思考与最终回答；temperature 和 top_p 未显式设置，采用各自服务默认值。只保存和评价最终回答，参考答案不提供给被测模型。
-- **本地裁判：** Qwen3.5-4B；单卡 CUDA、BF16；使用官方聊天模板，关闭思考；temperature=0，贪心生成；seed=42；输入上限 32,768 tokens，输出上限 4,096 tokens；逐条评分，超长输入不截断。
-- **计分规则：** 根据裁判给出的语义对应边，由程序求最大一对一匹配并计算未匹配项；全部锚点等权，汇总 TP、FP、FN 后计算事件级 Micro Precision、Recall 和 F1，confidence 不参与加权。后处理版本为 maximum-one-to-one-v2。
+- **被测模型：** 思考强度为 low，总输出预算为 4,096 tokens（包括思考）；temperature 和 top_p 采用各自服务默认值。
+- **裁判模型：** 本地 Qwen3.5-4B，使用 BF16、官方聊天模板，关闭思考，贪心生成（temperature=0、seed=42）；输入上限为 32,768 tokens，输出上限为 4,096 tokens。
+- **评价指标：** 不加权的事件级 Micro Precision、Recall 和 F1，以百分数展示，保留两位小数。
 
-下表和柱状图均以百分数展示，保留两位小数。
+两模型分别排除 3 条和 4 条未解决的裁判失败样本，有效样本为 1,997 条和 1,996 条；结果基于各自有效子集，排除名单尚未统一。
 
 | 被测模型 | Precision (%) | Recall (%) | F1 (%) |
 | --- | ---: | ---: | ---: |
 | MiniMax-M3.1-Flash | 28.02 | 76.57 | 41.03 |
-| DeepSeek-Flash | 29.26 | 78.21 | 42.59 |
+| DeepSeek V4.1 Flash（1214） | 29.26 | 78.21 | 42.59 |
 
 ![Macro event anchor extraction: Precision, Recall and F1](results/macro_event_prf.png)
 
-MiniMax-M3.1-Flash 排除 3 条未解决的裁判失败样本，有效样本为 1,997 条；DeepSeek-Flash 排除 4 条，有效样本为 1,996 条。排除项不计入 TP、FP、FN。两组排除名单尚未统一，因此结果为各自有效子集上的描述性比较，尚未经过共同样本集重算或独立人工裁判验证。
+## 脚本与使用
 
-数值记录见 [results.json](results/results.json)，柱状图另提供 [SVG 版本](results/macro_event_prf.svg)。
+- **inference.py：** 通过 API 调用被测模型，输入金融文本和时间戳，生成宏观事件锚点，保存为 predictions.jsonl。服务地址、模型名称和 API Key 均可自行指定。
+- **evaluation.py：** 在本地加载 Qwen3.5-4B，比较模型预测与参考锚点的语义对应关系，计算 Precision、Recall 和 F1，保存为 metrics.json。
 
-## 运行方式
+### 安装
 
-使用 Python 3.10 或更新版本。被测模型通过 API 调用，推理阶段不需要本地 GPU。评分阶段会在本地加载 Qwen3.5-4B，建议在有 GPU 的独立环境中运行，并先安装与显卡和驱动匹配的 PyTorch。
+使用 Python 3.10 或更新版本，并安装适合本机 GPU 的 PyTorch。在仓库目录运行：
 
 ```bash
-git clone https://github.com/PeterQLz/FinAtlas-Bench-Evaluation.git
-cd FinAtlas-Bench-Evaluation
 python -m pip install -r requirement.txt
 ```
 
-仓库目前为私有，需要有仓库访问权限。三个运行文件分别为 requirement.txt、inference.py 和 evalutaion.py，评分文件名保留此拼写。评分脚本会导入 inference.py 的公共函数，请保留两份脚本及 prompts 目录。
+### 生成模型答案
 
-### MiniMax 示例：先运行 10 条
-
-先设置 API Key。Linux / macOS：
+以 MiniMax-M3.1-Flash 为例，先设置 Key，再运行推理：
 
 ```bash
 export MINIMAX_API_KEY="YOUR_API_KEY"
+
+python inference.py \
+  --base-url https://api.minimax.io/v1 \
+  --model MiniMax-M3.1-Flash \
+  --output-dir outputs/minimax
 ```
 
-Windows PowerShell：
+更换被测模型时调整 --base-url 和 --model。测试 DeepSeek V4.1 Flash（1214）时，--model 使用 DeepSeek-Flash，并指定另一个输出目录。Key 也可通过 --api-key-file 指定本地文件。
 
-```powershell
-$env:MINIMAX_API_KEY = "YOUR_API_KEY"
-```
-
-然后生成答案，并使用本地裁判评分：
+### 计算评分
 
 ```bash
-python inference.py --base-url https://api.minimax.io --model MiniMax-M3.1-Flash --limit 10 --output-dir outputs/minimax_smoke
-python evalutaion.py --predictions outputs/minimax_smoke/predictions.jsonl --output-dir outputs/minimax_smoke_eval
+python evaluation.py \
+  --predictions outputs/minimax/predictions.jsonl \
+  --judge-model /path/to/Qwen3.5-4B \
+  --output-dir outputs/minimax_eval
 ```
 
-MiniMax 的官方模型标识为 **MiniMax-M3.1-Flash**。根地址 https://api.minimax.io 会自动补为 https://api.minimax.io/v1，脚本调用其 Chat Completions 接口。也可以直接输入带 /v1 的地址。接口参数以 [MiniMax 官方文档](https://platform.minimax.io/docs/api-reference/text-openai-api) 为准。
-
-首次运行自动下载固定版本的公开 Bench。推理阶段不下载被测模型权重；评分阶段首次下载 Qwen3.5-4B，后续使用缓存。
-
-### 服务地址、模型和 Key 的输入方式
-
-| 参数 | 默认值 | 用途 |
-| --- | --- | --- |
-| --base-url | https://api.minimax.io/v1 | OpenAI 兼容接口地址，别名 --api-base-url |
-| --model | MiniMax-M3.1-Flash | 服务提供的模型标识 |
-| --api-key-env | MINIMAX_API_KEY | 从指定环境变量读取 Key |
-| --api-key-file | 未指定 | 从单行 UTF-8 文件读取 Key |
-| --api-key | 未指定 | 直接输入 Key |
-
-三种 Key 输入方式任选一种。脚本不将 Key 或 Key 文件路径写入运行记录。环境变量和文件方式可避免把 Key 放进命令历史。
-
-```bash
-python inference.py --base-url https://api.minimax.io/v1 --model MiniMax-M3.1-Flash --api-key-file /path/to/minimax-key.txt --limit 10 --output-dir outputs/minimax_filekey
-```
-
-更换其他 OpenAI 兼容服务时，同时调整地址、模型名和 Key 来源：
-
-```bash
-python inference.py --base-url https://your-provider.example/v1 --model YOUR_MODEL --api-key-env YOUR_PROVIDER_API_KEY --output-dir outputs/your_model
-python evalutaion.py --predictions outputs/your_model/predictions.jsonl --output-dir outputs/your_model_eval
-```
-
-直接输入 Key 的接口为 `--api-key YOUR_API_KEY`。省略 --limit 即运行全部样本。不同被测模型使用不同输出目录，评分保持相同裁判和配置。此接口面向 OpenAI 兼容服务，其他协议需要适配。
-
-### 生成预算与服务兼容
-
-| 参数 | 默认值 | 用途 |
-| --- | --- | --- |
-| --max-completion-tokens | 4096 | 每篇回答的总输出预算，包括思考 tokens；别名 --max-new-tokens |
-| --reasoning-effort | MiniMax 为 low；其他服务不发送 | 调整服务支持的思考强度 |
-| --temperature / --top-p | 不发送 | 使用服务默认值；可按服务约束显式指定 |
-| --token-limit-field | max_completion_tokens | 旧接口可改为 max_tokens |
-| --timeout | 180 | 单次请求超时秒数 |
-| --api-retries | 2 | 临时连接错误、限流及服务器错误的重试次数 |
-| --max-input-chars | 0 | 可选输入字符上限；0 不设限，超限报错，不截断 |
-| --api-profile | auto | 官方 MiniMax 地址采用 MiniMax 参数，其他地址采用通用参数 |
-
-MiniMax-M3.1-Flash 必须开启思考。脚本将其思考强度设为 low，温度及 top-p 留给服务默认值（分别为 1 和 0.95）。该模型不使用关闭思考或 JSON mode 参数，最终答案的 JSON 格式由提示词要求并在本地检查。脚本只保存最终回答和用量，不保存思考内容。4096 是总预算而非保证足够的长度，应先检查 10 条试跑中的截断和格式失败，再决定是否调整预算。
-
-通用服务默认不发送 reasoning_effort、temperature 和 top_p，可通过对应参数指定。经过代理使用 MiniMax 时可加 --api-profile minimax。不同服务的模型约束可能不同，请按接口文档调整；脚本不会因参数错误自动改写请求或重试生成格式错误的答案。临时故障重试可能增加请求量，summary.json 汇总已成功保存样本的请求尝试数及已知 token 用量，不替代服务账单。
-
-### 本地数据和裁判参数
-
-```bash
-python inference.py --data /path/to/FinAtlas_Bench.parquet --api-key-file /path/to/minimax-key.txt --output-dir outputs/minimax
-python evalutaion.py --data /path/to/FinAtlas_Bench.parquet --predictions outputs/minimax/predictions.jsonl --judge-model /path/to/Qwen3.5-4B --device cuda:0 --dtype bfloat16 --output-dir outputs/minimax_eval
-```
-
---judge-model 可以指定 Hugging Face 模型 ID 或本地目录，默认 Qwen/Qwen3.5-4B。改用其他裁判会改变评测口径，应单独标注。裁判默认关闭思考、使用贪心生成，输入上限为 32768 tokens、输出预算为 4096 tokens。超长输入会报错，不截断。可用 --device、--dtype、--max-input-tokens、--max-new-tokens 等参数调整本地评分，完整参数见 `python evalutaion.py --help`。
-
-评分脚本逐篇处理，支持官方 Qwen3.5 文本推理架构。评分完整离线运行时，提供本地数据与本地裁判路径并加入 --offline。inference.py 的 --offline 仅限制数据读取使用本地或缓存，模型作答仍需访问 API。
-
-### 结果、续跑和数据检查
-
-inference.py 保存 predictions.jsonl、run.json 和完成状态 summary.json。记录包括 API 地址、生成参数、服务返回的模型标识、响应 ID 及 token 用量。API 模型可能在服务端更新，因此这些记录不能保证服务行为始终一致。evalutaion.py 保存裁判匹配 judgments.jsonl、逐篇计数 per_sample.json 和最终 metrics.json。P/R/F1 使用 0—1 的数值。使用 --limit 运行的结果明确标注为 subset。
-
-中断后，在原命令末尾加入 --resume 即可继续，已完成的样本会被复用。不得同时向同一输出目录运行多个进程。更换服务、模型、生成参数或样本范围时使用新目录；更换 Key 不改变评测配置。
-
-```bash
-python inference.py --output-dir outputs/minimax --resume
-python evalutaion.py --predictions outputs/minimax/predictions.jsonl --output-dir outputs/minimax_eval --resume
-```
-
-上例使用默认 MiniMax 配置。若原命令指定了其他参数，续跑时需保留。
-
-在不调用被测模型 API 的情况下检查数据、提示词和预测，或重新汇总已完成的裁判结果：
-
-```bash
-python inference.py --prepare-only --output-dir outputs/check
-python evalutaion.py --predictions outputs/minimax/predictions.jsonl --output-dir outputs/minimax_eval --prepare-only
-python evalutaion.py --predictions outputs/minimax/predictions.jsonl --output-dir outputs/minimax_eval --score-only
-```
-
---prepare-only 不需要 API Key，也不加载模型；缺少缓存时仍可能下载 Bench。--score-only 使用该目录原有的裁判记录及配置，不再加载模型。
-
-预测严格解析为 events 字符串数组，保留重复项。无法解析的模型答案按一个未匹配预测计 FP，其全部参考计 FN，并单独报告格式失败。裁判的格式或 ID 错误会保存并重试；仍失败时不发布最终成绩。匹配是否语义正确仍需独立人工验证。
-
-如果裁判在 matches 中重复使用同一个合法 ID，程序将这些对应关系视为候选边，只从已给出的边中求最大一对一匹配；同分时优先较小的参考编号，再优先较小的预测编号。未匹配项完全由输入 ID 集合与最终匹配计算，裁判返回的未匹配列表不参与计分，避免枚举遗漏或重复导致中断。原始回答保留在 judge_attempts.jsonl，最终指标记录处理规则 maximum-one-to-one-v2。程序不补造语义关系；matches 中的未知 ID、格式错误或损坏的 JSON 会进入待处理流程。续跑可以利用同一运行配置下已保存的可恢复回答，无需重新生成。
-
-单条裁判回答在重试后仍不能解析时，写入 pending_judgments.json，其余样本继续。全库结束后若仍有待处理项，仅保存 partial_progress.json 和 per_sample.partial.json，不发布最终 metrics.json。重跑同一命令会复用成功结果并补跑待处理样本。模型加载失败、显存不足和缓存校验错误仍会停止运行。
+--judge-model 可填写本地模型目录或 Qwen/Qwen3.5-4B。两个阶段均可通过 --data 指定本地 FinAtlas_Bench.parquet；省略时使用仓库指定的数据版本。完整参数分别见 `python inference.py --help` 和 `python evaluation.py --help`。
 
 ## 进一步阅读
 

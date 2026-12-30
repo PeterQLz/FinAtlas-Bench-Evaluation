@@ -42,6 +42,8 @@
     },
     {
       "model": "DeepSeek-Flash",
+      "display_name": "DeepSeek V4.1 Flash (1214)",
+      "version": "V4.1 Flash (1214)",
       "inference_run_signature": "cabbd0c1e32527cbb1d9e61bb6dc75887d5f3bf253554161b176d0e423104a11",
       "evaluated_samples": 1996,
       "excluded_judge_samples": 4,

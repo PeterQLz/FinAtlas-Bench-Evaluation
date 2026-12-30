@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""Match macro anchors with local Qwen3.5-4B and compute unweighted micro P/R/F1.
-
-The filename follows the published CLI spelling: evalutaion.py.
-"""
+"""Match macro anchors with local Qwen3.5-4B and compute unweighted micro P/R/F1."""
 from __future__ import annotations
 
 import argparse
