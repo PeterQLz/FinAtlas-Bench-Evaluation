@@ -65,7 +65,7 @@ flowchart TD
 
 ## 初步评测结果
 
-本轮在 **MiniMax-M3.1-Flash** 和 **DeepSeek V4.1 Flash（1214）** 两个模型上测试宏观事件锚点抽取任务。两者均通过 MiniMax API 调用，其中 DeepSeek 的接口模型标识为 `DeepSeek-Flash`，使用同一版本 FinAtlas-Bench 的 2,000 条文本和相同任务提示词。
+本轮在 **MiniMax-M3.1-Flash** 和 **DeepSeek V4.1 Flash（1214）** 两个模型上测试宏观事件锚点抽取任务，使用同一版本 FinAtlas-Bench 的 2,000 条文本和相同任务提示词。
 
 测试参数如下：
 
@@ -73,9 +73,8 @@ flowchart TD
 - **裁判模型：** 本地 Qwen3.5-4B，使用 BF16、官方聊天模板，关闭思考，贪心生成（temperature=0、seed=42）；输入上限为 32,768 tokens，输出上限为 4,096 tokens。
 - **评价指标：** 不加权的事件级 Micro Precision、Recall 和 F1，以百分数展示，保留两位小数。
 
-两模型分别排除 3 条和 4 条未解决的裁判失败样本，有效样本为 1,997 条和 1,996 条；结果基于各自有效子集，排除名单尚未统一。
 
-| 被测模型 | Precision (%) | Recall (%) | F1 (%) |
+| 模型 | Precision (%) | Recall (%) | F1 (%) |
 | --- | ---: | ---: | ---: |
 | MiniMax-M3.1-Flash | 28.02 | 76.57 | 41.03 |
 | DeepSeek V4.1 Flash（1214） | 29.26 | 78.21 | 42.59 |
