@@ -19,7 +19,7 @@ from inference import (
 )
 
 
-MATCHING_POSTPROCESSOR = "maximum-one-to-one-v1"
+MATCHING_POSTPROCESSOR = "maximum-one-to-one-v2"
 
 
 def maximum_matching(edges, gold_count, prediction_count):
@@ -75,16 +75,7 @@ def parse_matching(answer: str, gold: list[str], predicted: list[str]) -> dict:
             raise ValueError("Judge returned an unknown reference or prediction ID")
         used_g.append(g)
         used_p.append(p)
-    for k, used, expected in (
-        ("unmatched_reference_ids", used_g, gold_ids),
-        ("unmatched_prediction_ids", used_p, pred_ids),
-    ):
-        if any(not isinstance(x, str) for x in value[k]):
-            raise ValueError(f"{k} must contain string IDs")
-        all_ids = used + value[k]
-        if (len(value[k]) != len(set(value[k])) or set(used) & set(value[k])
-                or set(all_ids) != expected):
-            raise ValueError(f"Missing, contradictory, duplicate unmatched, or invalid IDs in {k}")
+    # BOOKKEEPING_FIX_V2: derive unmatched IDs from final matches.
     # A reused ID in matches is a conflict between proposed semantic edges.
     # Resolve it globally; unmatched arrays are rebuilt from the final matching.
     edges = {(int(g[1:]) - 1, int(p[1:]) - 1) for g, p in zip(used_g, used_p)}
@@ -220,6 +211,7 @@ def evaluation_main(argv=None):
     if set(cached) - {r["id"] for r in rows}:
         raise ValueError("Judge cache contains unknown sample IDs")
     generator, scored = None, []
+    pending = []
     for index, row in enumerate(rows, 1):
         gold, pred = row["references"], parsed[row["id"]]
         binding = fingerprint({"reference": gold, "prediction": pred,
@@ -276,8 +268,11 @@ def evaluation_main(argv=None):
                                              "matching_postprocessor": MATCHING_POSTPROCESSOR})
                     break
             if result is None:
-                raise ValueError(f"Judge returned invalid results for row {row['row']}. "
-                                 "Valid previous judgments are saved; no final score was published.")
+                pending.append({"id": row["id"], "row": row["row"],
+                                "reason": "Judge output validation failed; see judge_attempts.jsonl"})
+                atomic_json(args.output_dir / "pending_judgments.json", pending)
+                print(f"[{index}/{len(rows)}] PENDING row={row['row']}; continuing", flush=True)
+                continue
             kind = "judge"
         prediction_count = 1 if format_failure else len(pred)
         tp = len(result["matches"])
@@ -287,6 +282,16 @@ def evaluation_main(argv=None):
                        "format_failure": format_failure, "method": kind, "matching": result})
         print(f"[{index}/{len(rows)}] TP={tp} FP={prediction_count-tp} FN={len(gold)-tp} ({kind})",
               flush=True)
+    atomic_json(args.output_dir / "pending_judgments.json", pending)
+    if pending:
+        atomic_json(args.output_dir / "per_sample.partial.json", scored)
+        atomic_json(args.output_dir / "partial_progress.json", {
+            "complete": False, "processed_samples": len(scored),
+            "pending_samples": len(pending), "total_samples": len(rows),
+            "run_signature": run["signature"], "matching_postprocessor": "maximum-one-to-one-v2"})
+        print(f"INCOMPLETE: {len(pending)} judge samples pending. No final score published. "
+              "Rerun the same command to retry pending samples.", flush=True)
+        return
     summary = {"complete": True, "protocol": PROTOCOL, "scope": "full" if len(rows) == len(all_rows) else "subset",
                "dataset_rows": len(all_rows), "run_signature": run["signature"],
                "overall": metrics(scored),
