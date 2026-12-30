@@ -1,0 +1,58 @@
+{
+  "task": "FinAtlas-Bench Macro Event Anchor Extraction Task",
+  "metric_aggregation": "unweighted_event_micro",
+  "metric_scale": "0_to_1",
+  "source": "Server evaluation summaries reported by the experiment operator",
+  "data_sha256": "6e7781a8098c9e1a6e670cb9f917753d391ada73131e2369a678b8f19f998928",
+  "requested_samples_per_model": 2000,
+  "inference": {
+    "base_url": "https://api.minimax.io/v1",
+    "reasoning_effort": "low",
+    "max_completion_tokens": 4096,
+    "completion_budget_includes_reasoning": true,
+    "temperature": null,
+    "top_p": null,
+    "null_sampling_parameters": "Not explicitly sent; respective provider defaults apply",
+    "same_dataset_and_prompt": true
+  },
+  "judge": {
+    "model": "Qwen/Qwen3.5-4B",
+    "backend": "local_transformers",
+    "device": "single_cuda_gpu",
+    "dtype": "bfloat16",
+    "prompt_format": "chat",
+    "thinking": "off",
+    "temperature": 0,
+    "do_sample": false,
+    "seed": 42,
+    "max_input_tokens": 32768,
+    "max_new_tokens": 4096,
+    "matching_postprocessor": "maximum-one-to-one-v2",
+    "reliability_independently_validated": false
+  },
+  "results": [
+    {
+      "model": "MiniMax-M3.1-Flash",
+      "inference_run_signature": "a543f146729bdb2a7a8d5b5d0cc87daf8943dc1b533ce8b8e30852cc78f99e49",
+      "evaluated_samples": 1997,
+      "excluded_judge_samples": 3,
+      "precision": 0.28022574343390494,
+      "recall": 0.765717674970344,
+      "f1": 0.4102971555696806
+    },
+    {
+      "model": "DeepSeek-Flash",
+      "inference_run_signature": "cabbd0c1e32527cbb1d9e61bb6dc75887d5f3bf253554161b176d0e423104a11",
+      "evaluated_samples": 1996,
+      "excluded_judge_samples": 4,
+      "precision": 0.29263992948435436,
+      "recall": 0.7820965842167256,
+      "f1": 0.42591404746632455
+    }
+  ],
+  "exclusions": {
+    "policy": "Operator-requested exclusion of unresolved judge outputs; no TP, FP or FN assigned",
+    "same_exclusion_list_across_models": false,
+    "common_sample_comparison_completed": false
+  }
+}

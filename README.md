@@ -2,7 +2,7 @@
 
 FinAtlas-Bench 为金融文本提供宏观背景、风险暴露、因果关系、实体关系和措辞差异五个维度的标注。除用于分类的离散标签外，数据集还包含宏观事件锚点、风险来源及因果路径等文本描述。这些描述支持对模型的金融语义理解与抽取能力进行更细致的评测。
 
-本仓库提供开放文本字段的评测任务、流程和运行脚本。被测模型通过 API 生成答案，本地 Qwen3.5-4B 负责语义匹配与评分。当前提供第一个任务——**宏观背景识别（Macroeconomic Context Identification）**。裁判的语义匹配可靠性尚待人工对照验证，当前没有公布正式模型成绩。
+本仓库提供开放文本字段的评测任务、流程和运行脚本。被测模型通过 API 生成答案，本地 Qwen3.5-4B 负责语义匹配与评分。当前提供第一个任务——**宏观背景识别（Macroeconomic Context Identification）**，并报告两个模型的初步评测结果。裁判的语义匹配可靠性尚待人工对照验证。
 
 ## 这个任务测试什么
 
@@ -62,6 +62,29 @@ flowchart TD
 | F1 | 模型在识别准确性与完整性之间取得怎样的综合表现？ |
 
 评分衡量模型输出与现有参考标注的语义一致性。参考中的遗漏、重叠或复合描述可能影响结果。裁判模型的匹配可靠性也需要通过独立人工判断验证。
+
+## 初步评测结果
+
+本轮在 **MiniMax-M3.1-Flash** 和 **DeepSeek-Flash** 两个模型上测试宏观事件锚点抽取任务。两者均通过 MiniMax 的 OpenAI 兼容接口（https://api.minimax.io/v1）调用，使用同一版本 FinAtlas-Bench 的全部 2,000 条文本、相同任务提示词和输入字段。
+
+测试参数如下：
+
+- **被测模型推理：** reasoning_effort=low；max_completion_tokens=4096，预算包括思考与最终回答；temperature 和 top_p 未显式设置，采用各自服务默认值。只保存和评价最终回答，参考答案不提供给被测模型。
+- **本地裁判：** Qwen3.5-4B；单卡 CUDA、BF16；使用官方聊天模板，关闭思考；temperature=0，贪心生成；seed=42；输入上限 32,768 tokens，输出上限 4,096 tokens；逐条评分，超长输入不截断。
+- **计分规则：** 根据裁判给出的语义对应边，由程序求最大一对一匹配并计算未匹配项；全部锚点等权，汇总 TP、FP、FN 后计算事件级 Micro Precision、Recall 和 F1，confidence 不参与加权。后处理版本为 maximum-one-to-one-v2。
+
+下表和柱状图均以百分数展示，保留两位小数。
+
+| 被测模型 | Precision (%) | Recall (%) | F1 (%) |
+| --- | ---: | ---: | ---: |
+| MiniMax-M3.1-Flash | 28.02 | 76.57 | 41.03 |
+| DeepSeek-Flash | 29.26 | 78.21 | 42.59 |
+
+![Macro event anchor extraction: Precision, Recall and F1](results/macro_event_prf.png)
+
+MiniMax-M3.1-Flash 排除 3 条未解决的裁判失败样本，有效样本为 1,997 条；DeepSeek-Flash 排除 4 条，有效样本为 1,996 条。排除项不计入 TP、FP、FN。两组排除名单尚未统一，因此结果为各自有效子集上的描述性比较，尚未经过共同样本集重算或独立人工裁判验证。
+
+数值记录见 [results.json](results/results.json)，柱状图另提供 [SVG 版本](results/macro_event_prf.svg)。
 
 ## 运行方式
 
