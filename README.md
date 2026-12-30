@@ -44,6 +44,8 @@ flowchart TD
 
 ## 一个例子
 
+**正例：同义表达可以匹配。**
+
 | 内容 | 示例 |
 | --- | --- |
 | 文本讨论的背景 | 中国下调基准贷款利率，疫情影响经济 |
@@ -51,7 +53,17 @@ flowchart TD
 | 模型答案 | China lowers its benchmark lending rate<br>Coronavirus outbreak |
 | 匹配结果 | 两个锚点均可匹配，模型使用了不同表达 |
 
-若模型把降息写成加息，或将尚未发生的预测写成已发生的事实，则不能视为正确匹配。
+**反例：事件方向错误，不能匹配。**
+
+对于上面同一篇文本，如果模型将降息识别为加息：
+
+| 内容 | 示例 |
+| --- | --- |
+| 参考答案 | China cuts benchmark lending rate<br>Coronavirus epidemic impacts economy |
+| 模型答案 | China raises its benchmark lending rate<br>Coronavirus outbreak |
+| 匹配结果 | 疫情锚点可以匹配；加息与降息方向相反，无法匹配 |
+
+此时 TP=1、FP=1、FN=1，Precision、Recall 和 F1 均为 50%。该例说明，措辞可以不同，但事件的核心含义和变化方向必须一致。
 
 ## 如何理解成绩
 
@@ -79,7 +91,7 @@ flowchart TD
 | MiniMax-M3.1-Flash | 28.02 | 76.57 | 41.03 |
 | DeepSeek V4.1 Flash（1214） | 29.26 | 78.21 | 42.59 |
 
-![Macro event anchor extraction: Precision, Recall and F1](results/macro_event_prf.png)
+<img src="results/macro_event_prf.png" alt="Macro event anchor extraction: Precision, Recall and F1" width="600">
 
 ## 脚本与使用
 

@@ -2,7 +2,7 @@
 """Generate macro anchors using an OpenAI-compatible API.
 
 Shared data, checkpoint, prompt and generation helpers are also imported by
-evalutaion.py for its local Qwen3.5-4B judge.
+evaluation.py for its local Qwen3.5-4B judge.
 """
 from __future__ import annotations
 
