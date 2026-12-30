@@ -19,6 +19,44 @@ from inference import (
 )
 
 
+MATCHING_POSTPROCESSOR = "maximum-one-to-one-v1"
+
+
+def maximum_matching(edges, gold_count, prediction_count):
+    """Maximum cardinality, then lower reference IDs and prediction IDs.
+
+    Only model-proposed edges are eligible. No semantic links are invented.
+    """
+    adjacency = {g: sorted(p for a, p in edges if a == g) for g in range(gold_count)}
+
+    def size(golds, available):
+        owners = {}
+        def augment(g, seen):
+            for p in adjacency[g]:
+                if p not in available or p in seen:
+                    continue
+                seen.add(p)
+                if p not in owners or augment(owners[p], seen):
+                    owners[p] = g
+                    return True
+            return False
+        return sum(augment(g, set()) for g in golds)
+
+    available = set(range(prediction_count))
+    needed = size(range(gold_count), available)
+    chosen = []
+    for g in range(gold_count):
+        if not needed:
+            break
+        for p in adjacency[g]:
+            if p in available and size(range(g + 1, gold_count), available - {p}) == needed - 1:
+                chosen.append((g, p))
+                available.remove(p)
+                needed -= 1
+                break
+    return chosen
+
+
 def parse_matching(answer: str, gold: list[str], predicted: list[str]) -> dict:
     value = strict_json(answer.strip())
     keys = {"matches", "unmatched_reference_ids", "unmatched_prediction_ids"}
@@ -44,9 +82,18 @@ def parse_matching(answer: str, gold: list[str], predicted: list[str]) -> dict:
         if any(not isinstance(x, str) for x in value[k]):
             raise ValueError(f"{k} must contain string IDs")
         all_ids = used + value[k]
-        if len(all_ids) != len(set(all_ids)) or set(all_ids) != expected:
-            raise ValueError(f"Duplicate, missing, or invalid IDs in {k}")
-    return value
+        if (len(value[k]) != len(set(value[k])) or set(used) & set(value[k])
+                or set(all_ids) != expected):
+            raise ValueError(f"Missing, contradictory, duplicate unmatched, or invalid IDs in {k}")
+    # A reused ID in matches is a conflict between proposed semantic edges.
+    # Resolve it globally; unmatched arrays are rebuilt from the final matching.
+    edges = {(int(g[1:]) - 1, int(p[1:]) - 1) for g, p in zip(used_g, used_p)}
+    selected = maximum_matching(edges, len(gold), len(predicted))
+    selected_g, selected_p = {g for g, p in selected}, {p for g, p in selected}
+    return {"matches": [{"reference_id": f"G{g+1}", "prediction_id": f"P{p+1}"}
+                        for g, p in selected],
+            "unmatched_reference_ids": [f"G{g+1}" for g in range(len(gold)) if g not in selected_g],
+            "unmatched_prediction_ids": [f"P{p+1}" for p in range(len(predicted)) if p not in selected_p]}
 
 
 def empty_matching(gold, predicted):
@@ -164,6 +211,12 @@ def evaluation_main(argv=None):
         run = start_run(args.output_dir, config, args.resume)
     judge_path = args.output_dir / "judgments.jsonl"
     cached = load_jsonl(judge_path, repair_tail=args.resume and not args.score_only)
+    previous_attempts = {}
+    if args.resume and not args.score_only:
+        attempts = load_jsonl(args.output_dir / "judge_attempts.jsonl", repair_tail=True)
+        for attempt in attempts.values():
+            if attempt.get("run_signature") == run["signature"]:
+                previous_attempts.setdefault(attempt.get("sample_id"), []).append(attempt)
     if set(cached) - {r["id"] for r in rows}:
         raise ValueError("Judge cache contains unknown sample IDs")
     generator, scored = None, []
@@ -187,14 +240,25 @@ def evaluation_main(argv=None):
         else:
             if args.score_only:
                 raise ValueError(f"No saved judgment for row {row['row']}; run without --score-only")
-            if generator is None:
-                generator = LocalGenerator(args, spec)
+            result = None
+            for old_attempt in previous_attempts.get(row["id"], []):
+                try:
+                    result = parse_matching(old_attempt["answer"], gold, pred)
+                except ValueError:
+                    continue
+                append_jsonl(judge_path, {"id": row["id"], "binding": binding,
+                    "run_signature": run["signature"], "result": result,
+                    "matching_postprocessor": MATCHING_POSTPROCESSOR,
+                    "recovered_attempt_id": old_attempt["id"]})
+                print(f"Recovered saved judge response for row {row['row']} with one-to-one matching", flush=True)
+                break
             references = [{"id": f"G{i + 1}", "anchor": a} for i, a in enumerate(gold)]
             proposed = [{"id": f"P{i + 1}", "anchor": a} for i, a in enumerate(pred)]
             user = render(user_template, reference_events_json=json.dumps(references, ensure_ascii=False),
                           predicted_events_json=json.dumps(proposed, ensure_ascii=False))
-            result = None
-            for attempt in range(args.judge_retries + 1):
+            for attempt in range(0 if result is not None else args.judge_retries + 1):
+                if generator is None:
+                    generator = LocalGenerator(args, spec)
                 response = generator.generate(system, user, args.seed + row["row"] + attempt * 100000)
                 try:
                     candidate = parse_matching(response["answer"], gold, pred)
@@ -208,7 +272,8 @@ def evaluation_main(argv=None):
                 if candidate is not None:
                     result = candidate
                     append_jsonl(judge_path, {"id": row["id"], "binding": binding,
-                                             "run_signature": run["signature"], "result": result})
+                                             "run_signature": run["signature"], "result": result,
+                                             "matching_postprocessor": MATCHING_POSTPROCESSOR})
                     break
             if result is None:
                 raise ValueError(f"Judge returned invalid results for row {row['row']}. "
@@ -232,7 +297,8 @@ def evaluation_main(argv=None):
                    "single": metrics([r for r in scored if r["reference_count"] == 1]),
                    "multiple": metrics([r for r in scored if r["reference_count"] > 1]),
                },
-               "judge_reliability_validated": False}
+               "judge_reliability_validated": False,
+               "matching_postprocessor": MATCHING_POSTPROCESSOR}
     atomic_json(args.output_dir / "per_sample.json", scored)
     atomic_json(args.output_dir / "metrics.json", summary)
     print(json.dumps(summary, ensure_ascii=False, indent=2))

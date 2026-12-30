@@ -178,6 +178,8 @@ python evalutaion.py --predictions outputs/minimax/predictions.jsonl --output-di
 
 预测严格解析为 events 字符串数组，保留重复项。无法解析的模型答案按一个未匹配预测计 FP，其全部参考计 FN，并单独报告格式失败。裁判的格式或 ID 错误会保存并重试；仍失败时不发布最终成绩。匹配是否语义正确仍需独立人工验证。
 
+如果裁判在 matches 中重复使用同一个合法 ID，程序将这些对应关系视为候选边，只从已给出的边中求最大一对一匹配；同分时优先较小的参考编号，再优先较小的预测编号。未匹配项由最终匹配重新计算，避免一个预测重复得分。原始回答保留在 judge_attempts.jsonl，最终指标记录处理规则 maximum-one-to-one-v1。程序不补造语义关系；未知 ID、遗漏 ID、重复的未匹配 ID、匹配与未匹配状态冲突及损坏的 JSON 仍会报错。续跑可以利用同一运行配置下已保存的冲突回答，无需重新生成。
+
 ## 进一步阅读
 
 - [任务说明](docs/macro-task.md)
