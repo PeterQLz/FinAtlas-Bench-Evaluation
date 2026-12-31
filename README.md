@@ -29,17 +29,17 @@ e.g.
 
 ```mermaid
 flowchart TD
-    A["输入 Text"] --> B["被测模型 API \n 生成锚点列表"]
+    A["输入：FinAtlas-Bench 2000 条样本的金融文本 Text"] --> B["被测模型 API \n 推理生成宏观背景事件"]
     B --> C["预测答案"]
-    D["Macro_Event \n 参考锚点"] --> E["Qwen3.5-4B \n 语义匹配"]
+    D["FinAtlas-Bench \n 已标记参考答案"] --> E["Qwen3.5-4B \n 语义匹配"]
     C --> E
     E --> F["成功匹配 TP"]
     E --> G["未匹配预测 FP"]
     E --> H["未匹配参考 FN"]
-    F --> I["跨样本汇总"]
+    F --> I["汇总并统计"]
     G --> I
     H --> I
-    I --> J["Precision、Recall、F1"]
+    I --> J["测试结果"]
 ```
 
 1. **模型作答。** 向被测模型提供金融文本、时间戳及统一任务说明，由模型输出宏观背景锚点列表。
@@ -96,7 +96,7 @@ flowchart TD
 
 ## 评测结果
 
-本样例选用 **MiniMax-M3.1-Flash** 和 **DeepSeek-V4.1-Flash（1214）** 作为两个**被测模型**以测试宏观事件锚点抽取任务，使用同一版本 FinAtlas-Bench 的 2,000 条文本和相同任务提示词。
+本样例选用 **MiniMax-M3.1-Flash** 和 **DeepSeek-V4.1-Flash（1214）** 作为两个**模拟被测模型**以测试宏观事件锚点抽取任务，使用同一版本 FinAtlas-Bench 的 2,000 条文本和相同任务提示词。
 
 测试参数如下：
 
