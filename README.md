@@ -93,7 +93,6 @@ flowchart TD
   </tbody>
 </table>
 
-评分衡量模型输出与现有参考标注的语义一致性。参考中的遗漏、重叠或复合描述可能影响结果。裁判模型的匹配可靠性也需要通过独立人工判断验证。
 
 ## 评测结果
 
@@ -119,6 +118,8 @@ flowchart TD
 <p align="center">
   <img src="results/macro_event_prf.png" alt="Macro event anchor extraction: Precision, Recall and F1" width="600">
 </p>
+
+评测结果表明，两个模型的召回率均超过 76%，但精确率均不足 30%，说明模型能够识别大部分宏观背景事件，但在准确界定事件的抽取范围、减少额外抽取方面仍面临较大挑战。其中，DeepSeek 在三项指标上均略优于 MiniMax，F1 高出 1.56 个百分点。
 
 ## 脚本与使用
 
