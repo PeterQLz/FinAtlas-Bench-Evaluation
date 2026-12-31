@@ -111,7 +111,7 @@ flowchart TD
   </thead>
   <tbody>
     <tr><td align="center">MiniMax-M3.1-Flash</td><td align="center">28.02</td><td align="center">76.57</td><td align="center">41.03</td></tr>
-    <tr><td align="center">DeepSeek V4.1 Flash（1214）</td><td align="center">29.26</td><td align="center">78.21</td><td align="center">42.59</td></tr>
+    <tr><td align="center">DeepSeek-V4.1-Flash（1214）</td><td align="center">29.26</td><td align="center">78.21</td><td align="center">42.59</td></tr>
   </tbody>
 </table>
 
@@ -123,8 +123,8 @@ flowchart TD
 
 ## 脚本与使用
 
-- **inference.py：** 通过 API 调用被测模型，输入金融文本和时间戳，生成宏观事件锚点，保存为 predictions.jsonl。服务地址、模型名称和 API Key 均可自行指定。
-- **evaluation.py：** 在本地加载 Qwen3.5-4B，比较模型预测与参考锚点的语义对应关系，计算 Precision、Recall 和 F1，保存为 metrics.json。
+- **inference.py：** 通过 API 调用被测模型，输入金融文本和时间戳，推理生成宏观事件锚点。服务地址、模型名称和 API Key 均可自行指定。
+- **evaluation.py：** 在本地加载 Qwen3.5-4B，比较模型预测与参考锚点的语义对应关系，计算 Precision、Recall 和 F1。
 
 ### 安装
 
