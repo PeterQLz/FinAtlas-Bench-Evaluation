@@ -1,31 +1,29 @@
 # FinAtlas-Bench Macro Event Anchor Extraction Task
 
-FinAtlas-Bench 为金融文本提供宏观背景、风险暴露、因果关系、实体关系和措辞差异五个维度的标注。除用于分类的离散标签外，数据集还包含宏观事件锚点、风险来源及因果路径等文本描述。这些描述支持对模型的金融语义理解与抽取能力进行更细致的评测。
+本基准测试任务基于 FinAtlas 的宏观背景维度，通过让大语言模型从金融文本中提取具体的宏观背景事件，考察其金融语义理解能力。具体来说，我们要评估：**LLMs 抽取的宏观背景事件是否正确？是否会遗漏？是否会误判并多抽？**
 
-本仓库提供开放文本字段的评测任务、流程和运行脚本。被测模型通过 API 生成答案，本地 Qwen3.5-4B 负责语义匹配与评分。当前提供第一个任务——**宏观背景识别（Macroeconomic Context Identification）**，并报告两个模型的初步评测结果。裁判的语义匹配可靠性尚待人工对照验证。
+以下为一个简化示例：
 
-## 这个任务测试什么
-
-宏观背景识别考察模型能否从金融文本中识别相关的外部事件、政策发展、经济市场变化及行业背景。例如，模型需要识别报道中的利率调整、通胀变化、疫情冲击或供应链变化，并用简短文字准确表达。
-
-评测同时关注识别的准确性和完整性。模型既要找出参考答案中的背景信息，也应避免额外输出不对应的事件。不同的文字表达可以获得相同的匹配结果。
-
-## 使用哪些字段
-
-任务使用 [FinAtlas](https://github.com/PeterQLz/FinAtlas) 仓库中的 FinAtlas_Bench.parquet。
-
-<table align="center">
+<table align="center" width="680">
   <thead>
-    <tr><th align="center">字段</th><th align="center">用途</th></tr>
+    <tr><th align="left">金融文本 · Text</th></tr>
   </thead>
   <tbody>
-    <tr><td align="center">Text</td><td align="center">提供给被测模型的金融文本</td></tr>
-    <tr><td align="center">Timestamp</td><td align="center">提供给被测模型的时间背景</td></tr>
-    <tr><td align="center">Macro_Event 中的 anchor</td><td align="center">作为评分时的参考答案</td></tr>
+    <tr><td>China cut its benchmark lending rate as the coronavirus epidemic weighed on the economy.</td></tr>
   </tbody>
 </table>
 
-当 Macro_Event 的项目直接以字符串保存时，该字符串即为参考锚点。参考答案只用于评分。confidence 不参与评测，所有锚点等权。
+<p align="center"><strong>↓</strong> &nbsp; LLM 抽取</p>
+
+<table align="center" width="680">
+  <thead>
+    <tr><th align="left">抽取出的宏观背景事件</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>1. China cuts benchmark lending rate<br/>2. Coronavirus epidemic impacts economy</td></tr>
+  </tbody>
+</table>
+
 
 ## 如何评测
 
