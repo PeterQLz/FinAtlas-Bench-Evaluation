@@ -96,7 +96,7 @@ flowchart TD
 
 ## 评测结果
 
-本样例选用 **MiniMax-M3.1-Flash** 和 **DeepSeek V4.1 Flash（1214）** 作为两个**被测模型**以测试宏观事件锚点抽取任务，使用同一版本 FinAtlas-Bench 的 2,000 条文本和相同任务提示词。
+本样例选用 **MiniMax-M3.1-Flash** 和 **DeepSeek-V4.1-Flash（1214）** 作为两个**被测模型**以测试宏观事件锚点抽取任务，使用同一版本 FinAtlas-Bench 的 2,000 条文本和相同任务提示词。
 
 测试参数如下：
 
@@ -119,7 +119,7 @@ flowchart TD
   <img src="results/macro_event_prf.png" alt="Macro event anchor extraction: Precision, Recall and F1" width="600">
 </p>
 
-评测结果表明，两个模型的召回率均超过 76%，但精确率均不足 30%，说明模型能够识别大部分宏观背景事件，但在准确界定事件的抽取范围、减少额外抽取方面仍面临较大挑战。其中，DeepSeek 在三项指标上均略优于 MiniMax，F1 高出 1.56 个百分点。
+评测结果表明，两个模型的召回率(Recall)均超过 76%，但精确率(Prec.)均不足 30%，说明模型能够识别大部分宏观背景事件，但在准确界定事件的抽取范围、减少额外抽取方面仍面临较大挑战。其中，DeepSeek 在三项指标上均略优于 MiniMax，F1 高出 1.56 个百分点。
 
 ## 脚本与使用
 
