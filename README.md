@@ -1,6 +1,6 @@
 # FinAtlas-Bench Macro Event Anchor Extraction Task
 
-本基准测试任务基于 FinAtlas 的宏观背景维度，通过让大语言模型从金融文本中提取具体的宏观背景事件，考察其金融语义理解能力。具体来说，我们要评估：**LLMs 抽取的宏观背景事件是否正确？是否会遗漏？是否会误判并多抽？**
+本基准测试任务基于 FinAtlas 的宏观背景维度，通过让大语言模型从金融文本中提取具体的宏观背景事件，考察其金融语义理解能力。具体来说，我们利用 FinAtlas-Bench 提供的2000条样本评估：**LLMs 抽取的宏观背景事件是否正确？是否会遗漏？是否会误判并多抽？**
 
 e.g.
 
@@ -13,7 +13,7 @@ e.g.
   </tbody>
 </table>
 
-<p align="center"><strong>↓</strong> &nbsp; LLM 抽取</p>
+<p align="center"><strong>↓</strong> &nbsp; 被测 LLM 抽取</p>
 
 <table align="center" width="680">
   <thead>
@@ -97,7 +97,7 @@ flowchart TD
 
 ## 评测结果
 
-本轮在 **MiniMax-M3.1-Flash** 和 **DeepSeek V4.1 Flash（1214）** 两个模型上测试宏观事件锚点抽取任务，使用同一版本 FinAtlas-Bench 的 2,000 条文本和相同任务提示词。
+本样例选用 **MiniMax-M3.1-Flash** 和 **DeepSeek V4.1 Flash（1214）** 作为两个**被测模型**以测试宏观事件锚点抽取任务，使用同一版本 FinAtlas-Bench 的 2,000 条文本和相同任务提示词。
 
 测试参数如下：
 
