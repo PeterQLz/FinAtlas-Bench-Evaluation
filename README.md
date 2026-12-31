@@ -29,9 +29,9 @@ e.g.
 
 ```mermaid
 flowchart TD
-    A["输入 Text 与 Timestamp"] --> B["被测模型 API 生成锚点列表"]
+    A["输入 \n Text & Timestamp"] --> B["被测模型 API \n 生成锚点列表"]
     B --> C["预测答案"]
-    D["Macro_Event 参考锚点"] --> E["Qwen3.5-4B \n 语义匹配"]
+    D["Macro_Event \n 参考锚点"] --> E["Qwen3.5-4B \n 语义匹配"]
     C --> E
     E --> F["成功匹配 TP"]
     E --> G["未匹配预测 FP"]
